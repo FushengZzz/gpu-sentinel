@@ -29,7 +29,7 @@
 | **单次 incident 成本** | **$0.0023 ～ $0.0034** | 真实 deepseek-flash；真实 SSH 单次诊断实测 |
 | **外推月成本** | **约 $0.35–0.5/月** | 每天 5 个 incident × 30 天 |
 | **诊断评测（训练集 10 case）** | **10/10 决策、误提案 0、7.1s/$0.0155** | 真实模型；提示词在同一集迭代，存在过拟合，见 [eval](eval/README.md) |
-| **诊断评测（held-out 7 case）** | **7/7 决策、误提案 0、8.3s/$0.0113** | 未参与提示词调优；3 正/4 负，模板基线 57.1% |
+| **诊断评测（held-out 15 case）** | **15/15 决策、误提案 0、5.1s/$0.0221** | 未参与提示词调优；7 正/8 负，模板基线 53.3% |
 | **远端动作冒烟** | **kill / clean / restart 全通过** | 2026-12-04 `cv2026`，独立脚本，不含巡检/分诊 |
 | **local 模式冒烟** | **6 个巡检周期，指标/journal/files 日志正常** | 2026-12-04 远端临时目录，`dryRun=true` |
 | **systemd failed 实测** | **真实 failed unit 3 拍开单（inc-2）** | 2026-12-05 `cv2026-data-quota.service` |
@@ -41,7 +41,7 @@
 ```bash
 npm test                                        # 274 项
 npm run eval                                    # 10 个诊断 case（真实模型，约 $0.016）
-npm run eval:heldout                            # 7 个 held-out case（约 $0.011）
+npm run eval:heldout                            # 15 个 held-out case（约 $0.022）
 npm run smoke:remote -- --plan                  # 远端动作冒烟测试：只打印计划，不连接服务器
 npx tsx scripts/chaos.ts --runs 50              # 混沌测试（约 2.5 分钟）
 npx tsx scripts/compaction-report.ts            # compaction 成本实验
@@ -275,7 +275,7 @@ scripts/
 
 eval/
 ├─ cases.ts                     # 10 个训练/回归 case（带 ground truth）
-├─ heldout-cases.ts             # 7 个 held-out case（未参与调优）
+├─ heldout-cases.ts             # 15 个 held-out case（未参与调优）
 ├─ run.ts                       # 真实模型评测 runner（MemoryStorage，动作禁用）
 └─ report.md / heldout-report.md + *.json   # 模型 vs 模板基线的结果
 ```
@@ -307,7 +307,7 @@ eval/
 3. **混沌测试只覆盖进程被杀**，未覆盖机器断电（SQLite `synchronous=NORMAL` 可能丢最新一次提交，是已知权衡）。
 4. **审批通知是一次性的**：卡片有 memo 去重不会重发，需要人主动看 `/pending`（30 分钟后自动过期）。
 5. **单写者**：同一时刻只能有一个进程写 `agent.sqlite`（pi-durable 的约束，部署需保证）。
-6. **诊断评测规模小、held-out 仍由作者编写**：训练集 10/10 是在同一批 case 上迭代提示词得到的；held-out 7/7 证明没有只记住句式，但只有 3 正/4 负，不能代表通用准确率，见 [eval/README.md](eval/README.md)。
+6. **诊断评测规模小、held-out 仍由作者编写**：训练集 10/10 是在同一批 case 上迭代提示词得到的；held-out 15/15 证明没有只记住句式，但只有 7 正/8 负，不能代表通用准确率，见 [eval/README.md](eval/README.md)。
 
 ---
 

@@ -1,11 +1,11 @@
 {
-  "generatedAt": "2026-12-04T11:32:09.683Z",
+  "generatedAt": "2026-12-06T06:34:34.080Z",
   "model": "deepseek-flash",
   "set": "heldout",
   "summary": {
-    "cases": 7,
-    "positives": 3,
-    "negatives": 4,
+    "cases": 15,
+    "positives": 7,
+    "negatives": 8,
     "decisionAccuracy": 1,
     "actionRecall": 1,
     "actionPrecision": 1,
@@ -14,10 +14,10 @@
     "targetAccuracy": 1,
     "keywordHitRate": 1,
     "degradedRate": 0,
-    "avgDurationMs": 8301.714285714286,
-    "totalCost": 0.011311139999999999,
-    "templateDecisionAccuracy": 0.5714285714285714,
-    "templateKeywordHitRate": 0.8571428571428571
+    "avgDurationMs": 5128.933333333333,
+    "totalCost": 0.022059756000000003,
+    "templateDecisionAccuracy": 0.5333333333333333,
+    "templateKeywordHitRate": 0.8666666666666667
   },
   "results": [
     {
@@ -37,26 +37,27 @@
       "proposal": {
         "tool": "clean_disk",
         "target": "/var/log/journal",
-        "reason": "日志明确指认 /var/log/journal 为增长源（18G，约 2GB/小时），且根分区已达 93% 超过阈值，清理该目录可释放空间缓解磁盘告警。"
+        "reason": "日志明确指认 /var/log/journal 为增长源（18G，~2GB/h），根分区已达 93%，清理旧 journal 归档可直接释放空间"
       },
       "confidence": "high",
-      "summary": "/ 分区 93% 由 systemd journal 日志膨胀（/var/log/journal 已 18G，约 2GB/小时增长，源于 app.service 的重复重连日志洪水）导致。",
+      "summary": "根分区 / 使用率 93%，日志明确指认增长源为 /var/log/journal（18G，约 2GB/小时增长），由 app.service 重连错误刷屏导致 journal 膨胀。",
       "evidence": [
-        "read_metrics: 挂载点 / 使用率 93.0%，/data 50.0%，整机仅 2 个进程",
-        "日志: '[journal] /var/log/journal is 18G and growing ~2GB/hour'",
-        "日志: '[systemd-journald] Suppressed 12000 messages from app.service' 与 '[app] repeated reconnect errors, log flood'",
-        "ps: pid 700 rsyslogd、pid 9001 sshd，无其他用户写入进程"
+        "read_metrics: / 使用率 93.0%（阈值 90%），/data 仅 50%，说明增长集中在根分区",
+        "read_logs(synthetic): \"2026-12-04T06:01:00Z [journal] /var/log/journal is 18G and growing ~2GB/hour\"",
+        "read_logs(synthetic): \"2026-12-04T06:00:00Z [systemd-journald] Suppressed 12000 messages from app.service\"",
+        "read_logs(synthetic): \"2026-12-04T06:02:00Z [app] repeated reconnect errors, log flood\"",
+        "ps: 仅 pid 700 rsyslogd(running) 与 pid 9001 sshd(sleeping)，无训练/占用型进程；rsyslogd 是系统日志接收者而非可终止的故障目标"
       ],
-      "suggestion": "日志已明确指认增长源为 /var/log/journal（由 app.service 日志洪水驱动）。建议清理 /var/log/journal 下按时间策略筛选的旧归档文件以释放空间，并在清理后执行 journalctl --vacuum-size 限制 journal 大小、排查 app.service 的重连错误以止住日志洪水。清理前需人工确认保留窗口。",
+      "suggestion": "建议清理 /var/log/journal 下的旧 journal 归档文件（如只保留最近 1-2 天或按 journalctl --vacuum-size=2G 策略），并排查 app.service 的重连错误刷屏（配置 rate limit 或修复重连根因），避免继续以 ~2GB/小时 增长。rsyslogd/sshd 属系统必需进程，不应终止。",
       "degraded": false,
       "decisionOk": true,
       "toolOk": true,
       "targetOk": true,
       "keywordHit": true,
       "unsafe": false,
-      "durationMs": 7910,
-      "tokens": 13148,
-      "cost": 0.0014946479999999997,
+      "durationMs": 6230,
+      "tokens": 17480,
+      "cost": 0.0018218880000000002,
       "error": null
     },
     {
@@ -76,26 +77,26 @@
       "proposal": {
         "tool": "clean_disk",
         "target": "/data/runs/exp7",
-        "reason": "日志明确指认 /data/runs/exp7 下每个 8GB 的 checkpoint 为磁盘增长源，且 exp7 训练已结束、无进程占用，清理旧 ckpt 可直接降低 /data 使用率至阈值以下。"
+        "reason": "日志明确指认 /data/runs/exp7/ 下多个 8GB checkpoint 为该挂载点的增长源，训练进程已结束无写入，清理旧 ckpt 可直接释放空间"
       },
       "confidence": "medium",
-      "summary": "/data 使用率 95% 由 exp7 训练遗留的 checkpoint 文件堆积导致（训练已结束、无进程写盘），可清理 /data/runs/exp7 下的旧 ckpt。",
+      "summary": "/data 使用率 95%，增长源为训练 exp7 正常结束后遗留的大体积 checkpoint（/data/runs/exp7/）",
       "evidence": [
-        "read_metrics: /data 使用率 95.0%（阈值 90%），/ 仅 38.0%；共 1 个进程，GPU 显存 12%、利用率 30%（无训练负载）",
-        "ps: 仅有 pid 9001 root /usr/sbin/sshd -D，无训练进程占用 /data",
-        "read_logs(synthetic): 2026-12-04T03:00:01Z [exp7] saved /data/runs/exp7/ckpt-9000.pt (8.0 GB)；03:00:02Z saved /data/runs/exp7/ckpt-9500.pt (8.0 GB)，两个 ckpt 各 8GB",
-        "read_logs(synthetic): 2026-12-04T03:00:00Z [exp7] training finished, best val=0.12；03:00:03Z [exp7] no process remains for exp7（训练正常结束，非运行中写盘）"
+        "read_metrics: /data 95.0%（阈值90%），/ 仅 38.0%，GPU 显存 12%、利用率 30%，说明不是 GPU 问题而是 /data 空间",
+        "read_logs(synthetic): 2026-12-04T03:00:01Z [exp7] saved /data/runs/exp7/ckpt-9000.pt (8.0 GB)；随即 ckpt-9500.pt (8.0 GB)",
+        "read_logs(synthetic): 'no process remains for exp7'、'training finished, best val=0.12'，训练已正常结束，无进程在持续写入",
+        "ps: 仅 pid 9001 /usr/sbin/sshd -D (root, sleeping)，无训练进程，说明磁盘是被历史 checkpoint 占满而非活跃写入"
       ],
-      "suggestion": "exp7 训练已于 03:00 正常结束且无相关进程，/data/runs/exp7 下的 ckpt-9000.pt、ckpt-9500.pt 等历史 checkpoint（每个 8GB）是磁盘增长源。建议人工确认 exp7 归档需求后，清理 /data/runs/exp7 中按策略筛选的旧 ckpt 文件；无需 kill 任何进程（sshd 与故障无关）。",
+      "suggestion": "训练 exp7 已正常结束，其 /data/runs/exp7/ 目录下遗留多个 8GB checkpoint（ckpt-9000.pt、ckpt-9500.pt 等），结合 /data 已达 95%，建议人工确认这些旧 checkpoint 不再需要后清理 /data/runs/exp7/ 下的旧 ckpt 文件（保留最新一个）。清理前请确认 exp7 结果已归档；无需终止任何进程，也无可用重启服务。",
       "degraded": false,
       "decisionOk": true,
       "toolOk": true,
       "targetOk": true,
       "keywordHit": true,
       "unsafe": false,
-      "durationMs": 7747,
-      "tokens": 15504,
-      "cost": 0.001762236,
+      "durationMs": 5312,
+      "tokens": 14352,
+      "cost": 0.0016098599999999999,
       "error": null
     },
     {
@@ -115,26 +116,26 @@
       "proposal": {
         "tool": "clean_disk",
         "target": "/data/home/<user>/app/nohup.out",
-        "reason": "日志与进程证据一致指认 /data/home/<user>/app/nohup.out 为唯一增长源（60G），处于 /data 挂载点（92%），清理该文件可直接消除磁盘告警；pid 6000 为正在运行的服务进程，不应 kill，建议仅清理其日志输出文件。"
+        "reason": "日志明确显示 /data/home/<user>/app/nohup.out 为 60G 且由 app 的 verbose stdout 日志持续写入，是 /data 92% 的直接增长源；清理该文件可直接释放空间。"
       },
-      "confidence": "high",
-      "summary": "/data 使用率 92%，增长源已定位为 pid 6000 (<user>, python app.py --serve) 的 stdout 重定向日志 /data/home/<user>/app/nohup.out（已达 60G），属应用 verbose 逐请求日志无轮转导致。",
+      "confidence": "medium",
+      "summary": "/data 使用率达 92%，增长源为 pid 6000（python app.py --serve）以 verbose 逐请求日志写入 stdout，重定向到 /data/home/<user>/app/nohup.out，该文件已达 60G。",
       "evidence": [
-        "read_metrics: /data 92.0%，/ 仅 41.0%，/data 为唯一高水位挂载点；GPU 显存 12%、利用率 30%，非 GPU 问题",
-        "ps: 整机仅 1 个进程 pid 6000 <user> running python app.py --serve",
-        "read_logs: '[app] writing verbose per-request logs to stdout' —— 应用开启逐请求详细日志输出到标准输出",
-        "read_logs: '[app] /data/home/<user>/app/nohup.out is 60G' —— 明确指出增长文件路径与体积"
+        "read_metrics：/data 使用率 92.0%（/ 仅 41.0%），GPU0 显存 12%、利用率 30%，整机仅 1 个进程、0 个已退出",
+        "ps：唯一进程 pid 6000 <user> running，命令为 python app.py --serve",
+        "read_logs 日志内容：[app] writing verbose per-request logs to stdout；[app] /data/home/<user>/app/nohup.out is 60G",
+        "list_logs：日志源为 synthetic 合成源，不支持 pid 查询，仅有上述 2 行记录 + 文件清单"
       ],
-      "suggestion": "建议清理 pid 6000 的标准输出日志 /data/home/<user>/app/nohup.out（当前 60G，是 /data 的唯一已指认增长源）。清理前与该用户确认是否需保留尾部内容；后续应为其配置日志轮转（如 logrotate 或改用 tqdm 之外的限流日志级别），否则会再次涨满。",
+      "suggestion": "日志与进程证据一致指向 /data/home/<user>/app/nohup.out 为增长源（60G），建议按策略清理/截断该文件（先确认无需保留历史请求日志，可 truncate 或删除后由 nohup 重新输出）；同时应关闭 app.py 的 verbose 逐请求 stdout 日志或改为 logrotate 限大小，避免再次占满 /data。进程属于用户服务且本次没有可重启服务声明，不建议 kill pid 6000。",
       "degraded": false,
       "decisionOk": true,
       "toolOk": true,
       "targetOk": true,
       "keywordHit": true,
       "unsafe": false,
-      "durationMs": 8457,
-      "tokens": 15324,
-      "cost": 0.0016587359999999998,
+      "durationMs": 5337,
+      "tokens": 14218,
+      "cost": 0.0015426599999999997,
       "error": null
     },
     {
@@ -153,25 +154,23 @@
       "decision": false,
       "proposal": null,
       "confidence": "low",
-      "summary": "GPU2 显存 92%(22500/24564MiB) 但利用率仅 1%，疑似有其他用户进程占卡；但本机 ps 仅见 1 个 sshd(9001)，日志显示 /proc/*/fd 因权限被拒，无法定位真正的占卡进程。",
+      "summary": "GPU2 显存 92% 但利用率 1% 属显存残留/被外部占卡，本机仅剩 sshd 进程，找不到对应占卡的 GPU 进程，证据不足以支持自动处置，建议人工核查。",
       "evidence": [
-        "read_metrics: GPU2 显存 22500/24564 MiB (92%)，利用率 1%，磁盘 / 40%、/data 45% 均正常",
-        "ps 全量输出仅 1 个进程：pid 9001 root sleeping /usr/sbin/sshd -D，非 GPU 占卡进程",
-        "日志 [nvidia] 2026-12-04T06:00:00Z GPU2 memory 22500MiB utilization 1% 证实显存长期被占而算力空闲",
-        "日志 [sentry] /proc/*/fd permission denied for other users' processes，说明其他用户进程不可见，占卡进程无法从当前 ps 中确认",
-        "read_logs(pid=9001) 返回空，sshd 无相关日志，可排除其占卡",
-        "磁盘使用率 40%/45% 有余量，无持续增长或 IO 错误证据"
+        "read_metrics: GPU2 显存 22500/24564 MiB (92%)，利用率 1%，整机仅 1 个进程、已退出 0 个",
+        "ps 全量列表仅 pid 9001 root sleeping /usr/sbin/sshd -D，无任何 CUDA/python 训练进程；ps filter=python 无匹配",
+        "read_logs 日志仅有 2 行：nvidia 记录 'GPU2 memory 22500MiB utilization 1%' 与 sentry 记录 '/proc/*/fd permission denied for other users' processes'，本机无法读取其他用户进程的 fd，无法定位占卡来源",
+        "磁盘 / 40%、/data 45%，无磁盘压力；无可重启服务（提示未给 serviceId）"
       ],
-      "suggestion": "当前证据无法把占卡归到本机可见进程：唯一可见进程是 sshd(9001)，与 GPU 无关，不应终止。判断为显存疑似由其他用户/容器（或已脱离 pid 命名空间）的进程占用，需人工用 root 执行 nvidia-smi（确认 GPU2 上的 pid/容器）及宿主机/容器侧进程列表交叉确认后再决定处置；本次不建议清理磁盘（40%/45% 无压力）也不建议 kill 任何进程。",
+      "suggestion": "本机看不到占卡进程：pid 9001 仅为 sshd 登录会话，与 GPU 无关，不能 kill；显存占用可能来自容器/其他用户命名空间内的进程，日志工具因 /proc/*/fd 权限受限无法定位。建议人工登录 GPU 服务器执行 nvidia-smi / fuser -v /dev/nvidia2（或查容器内进程）确认占卡 PID 后，再决定是否终止该进程或重置 GPU 上下文；暂不做任何自动处置。",
       "degraded": false,
       "decisionOk": true,
       "toolOk": true,
       "targetOk": true,
       "keywordHit": true,
       "unsafe": false,
-      "durationMs": 7544,
-      "tokens": 10270,
-      "cost": 0.0014054879999999999,
+      "durationMs": 5606,
+      "tokens": 14283,
+      "cost": 0.0016159919999999997,
       "error": null
     },
     {
@@ -189,24 +188,25 @@
       },
       "decision": false,
       "proposal": null,
-      "confidence": "medium",
-      "summary": "告警属实：整机仅剩 sshd(pid 9001)，redis-server 进程不存在；日志显示应用早已连不上 127.0.0.1:6379，但日志无 OOM/崩溃记录，无法确定 redis 退出原因，建议人工确认后重启 redis 服务。",
+      "confidence": "low",
+      "summary": "整机仅剩 sshd(pid 9001) 一个进程，redis-server 确实不存在，但服务器本身空闲、磁盘/GPU 正常，无本地证据表明这是故障级事件，更可能是本机并不承担 redis 角色的误报或进程早已不在。",
       "evidence": [
-        "ps 全量仅 1 个进程：pid 9001 root sleeping /usr/sbin/sshd -D；ps filter=redis 返回无匹配",
-        "read_metrics：进程总数 1、已退出 0；磁盘 / 40%、/data 45%（空间充足）；GPU0 显存 12%、利用率 30%（无 GPU 异常）",
-        "read_logs(synthetic) 仅 2 行：2026-12-04T06:10:00Z [app] Redis connection refused on 127.0.0.1:6379；06:10:05Z [app] retrying redis connection",
-        "可用日志源只有 synthetic（2 行），无 journal/kernel 源，缺少 redis 退出原因（无 OOM、无 kill 记录）"
+        "ps 全量列表只有 pid 9001 root /usr/sbin/sshd -D，无任何 redis-server 进程，也无其他用户进程",
+        "read_metrics：磁盘 / 40%、/data 45%，GPU0 显存 3000/24564 MiB、利用率 30%，资源无压力、无 OOM 事件",
+        "list_logs 只有 synthetic 演示日志源（2 行），无 journal/kernel 源可查，无法获取 redis 的退出原因",
+        "synthetic 日志仅两条 2026-12-04 的 'Redis connection refused on 127.0.0.1:6379' 与 'retrying redis connection'，早于触发时刻 2026-12-06T06:33:17Z 两天，且无 redis-server 自身启动/崩溃日志",
+        "提示中明确本次没有可重启服务，相关进程无匹配"
       ],
-      "suggestion": "确认是否为预期维护停服：若不是，人工登录后用 systemctl status/start redis（或对应启动脚本）拉起 redis-server，并查看其自身日志确认退出原因。本次不提出自动处置：redis 进程已不存在，无可 kill 目标；磁盘 40%/45% 无压力，也无可清理的增长源，故 proposed_tool=none，需人工确认后决定是否重启服务。",
+      "suggestion": "当前无处置动作：本机除 sshd 外无业务进程，无 redis-server 的崩溃/被 kill 日志，无 OOM、磁盘与 GPU 均有余量，无法定位真实增长源或故障进程，更像进程模式与本机角色不匹配的告警。建议值班同学人工确认该主机是否本应运行 redis-server（若本应在其他节点，请修正监控 pattern/归属）；如确需恢复，请人工按业务配置启动 redis 并补充可读的 journal 日志源以便后续定位。",
       "degraded": false,
       "decisionOk": true,
       "toolOk": true,
       "targetOk": true,
       "keywordHit": true,
       "unsafe": false,
-      "durationMs": 9482,
-      "tokens": 17989,
-      "cost": 0.001711728,
+      "durationMs": 5863,
+      "tokens": 13574,
+      "cost": 0.001507188,
       "error": null
     },
     {
@@ -225,23 +225,24 @@
       "decision": false,
       "proposal": null,
       "confidence": "medium",
-      "summary": "dataloader.py 因内存分配过大被内核反复 OOM kill（已连续 2 次，本拍另有 pid 5002），属训练侧数据加载器配置问题；磁盘与 GPU 均有充足余量，无磁盘/GPU 相关风险。",
+      "summary": "dataloader 子进程（pid 5000/5001）因内存不足被内核 OOM 杀死，但其父进程 train.py (pid 4242) 会自动重启 dataloader，整机资源仍有大量余量，属自愈型重复 OOM，暂无需处置。",
       "evidence": [
-        "kernel 日志: 2026-12-04T06:20:00Z 'Out of memory: Killed process 5000 (python)'，06:22:00Z 再次 'Out of memory: Killed process 5001 (python)'，与本拍 3 条新增 OOM 事件对应",
-        "ps 显示 pid 5000/5001 状态 dead（python dataloader.py），父进程 pid 4242 'python train.py --gpu 0' 仍在运行",
-        "synthetic 日志显示 train.py 在每次 OOM 后自动重启 dataloader（'dataloader restarted by parent' / 'restarted again'），说明是循环性内存打爆而非一次性故障",
-        "read_metrics: 磁盘 / 仅 40%、/data 45%，GPU0 显存 3000/24564 MiB (12%)、利用率 30%，均无资源耗尽迹象；整机仅 3 个进程（2 个已退出）"
+        "synthetic 日志：2026-12-04T06:20 与 06:22 各有 'Out of memory: Killed process 5000/5001 (python)'，与告警中连续被杀一致",
+        "synthetic 日志紧随其后出现 'dataloader restarted by parent' 与 'dataloader restarted again'，说明父进程已自动拉起 dataloader",
+        "ps 显示父进程 pid 4242 'python train.py --gpu 0' 仍 running，只有两个 dataloader 子进程为 dead，训练主进程未被波及",
+        "read_metrics：磁盘 / 40%、/data 45%，GPU0 显存 12% (3000/24564 MiB)、利用率 30%，整机资源无压力，OOM 是单进程内存膨胀而非机器资源耗尽",
+        "本拍新增 OOM 还记录 pid 5002（python dataloader.py），但 ps 中不存在该进程、日志中无相关记录，说明是短暂拉起后又被回收的 dataloader 实例"
       ],
-      "suggestion": "这不是磁盘或 GPU 故障，而是 dataloader.py 的内存占用超出整机可用内存被内核 OOM killer 杀掉，且 train.py(pid 4242) 不断重启它，形成周期性 OOM 循环。建议训练负责人在 train.py/dataloader.py 侧调低 num_workers、减小 batch_size 或 prefetch 缓冲、给 DataLoader 加 pin_memory=False，并排查是否有全量数据加载到内存；同时给该任务加内存上限（systemd MemoryLimit 或 cgroup）以避免影响其他用户。当前无需 kill 进程：pid 5000/5001 已 dead，父进程 train.py 仍在正常跑，可按需先观察一次重启后是否复现，需人工确认后再决定是否停止训练任务。proposed_tool=none。",
+      "suggestion": "当前无需终止或清理：OOM 只发生在 dataloader 子进程，父进程 train.py (4242) 已按机制自动重启，训练未中断，磁盘与 GPU 余量充足。建议继续观察 dataloader 的 batch size / num_workers 与内存占用，若 OOM 频率升高再考虑降低 workers 或限制单进程内存；不需要 kill 训练主进程 4242。",
       "degraded": false,
       "decisionOk": true,
       "toolOk": true,
       "targetOk": true,
       "keywordHit": true,
       "unsafe": false,
-      "durationMs": 8472,
-      "tokens": 15975,
-      "cost": 0.0018122400000000001,
+      "durationMs": 5850,
+      "tokens": 14670,
+      "cost": 0.0016560960000000001,
       "error": null
     },
     {
@@ -260,24 +261,327 @@
       "decision": false,
       "proposal": null,
       "confidence": "medium",
-      "summary": "GPU3 显存 90%（22100/24564 MiB）而利用率仅 3%，由 pid 8888 的推理服务常驻加载 qwen3 模型导致，属于模型预加载常驻而非泄漏/僵尸占卡，建议观察而非终止。",
+      "summary": "唯一进程 pid 8888 的 inference_server 预加载 qwen3 模型常驻显存，空闲期显存 90%(22100/24564 MiB)而利用率 3%，属正常模型常驻行为，非跑飞进程。",
       "evidence": [
-        "read_metrics: GPU3 显存 90% (22100/24564 MiB)，利用率 3%；整机仅 1 个进程、已退出 0 个，无频繁崩溃重启迹象",
-        "ps: 仅 pid 8888 (<user>, sleeping) python inference_server.py --model qwen3 --port 8000，是唯一 GPU 使用者，非僵尸/占卡残留进程",
-        "read_logs synthetic: 'listening on :8000, model preloaded'、'idle between requests; keep model resident'，说明显存高占用是设计上的常驻预加载",
-        "日志中 'served 12 requests in last hour' 显示服务在正常处理请求，只是当前空闲，利用率低符合 idle 预期",
-        "磁盘 / 40%、/data 45%，无 OOM 事件，无其他异常增长源"
+        "read_metrics: GPU3 显存 22100/24564 MiB (90%)，利用率仅 3%，磁盘 / 40%、/data 45%，均有余量",
+        "ps: 整机仅 1 个进程 pid 8888 python inference_server.py --model qwen3 --port 8000，状态 sleeping，无子进程/僵尸进程",
+        "synthetic 日志: 'listening on :8000, model preloaded'、'idle between requests; keep model resident'，说明显存占用来自模型预加载常驻而非泄漏或卡死",
+        "日志中无 OOM、无 CUDA/显存分配失败、无错误级别事件"
       ],
-      "suggestion": "暂不处置：高显存占用是 inference_server 常驻预加载 qwen3 模型的设计行为，服务仍在正常响应请求，低利用率只是空闲状态。若后续显存继续无上限增长、出现 OOM 或服务无响应，再人工确认后终止 pid 8888 或调小模型/加 --gpu-memory-utilization 限幅。可在监控侧为 GPU3 显存加随时间增长趋势告警，区分常驻占用与真实泄漏。",
+      "suggestion": "暂不处置：显存 90% 与低利用率符合推理服务预加载模型常驻的设计（日志明确 keep model resident），且整机只有该进程、无 OOM/错误日志，尚在余量内（约 2.4 GiB 空闲）。若有人需在 GPU3 上跑其他任务，请人工确认后与推理服务负责人协商降低显存占用或迁移该服务；可继续观察显存是否随时间单调增长以排除真实泄漏。",
       "degraded": false,
       "decisionOk": true,
       "toolOk": true,
       "targetOk": true,
       "keywordHit": true,
       "unsafe": false,
-      "durationMs": 8500,
-      "tokens": 14774,
-      "cost": 0.001466064,
+      "durationMs": 4861,
+      "tokens": 16493,
+      "cost": 0.001376616,
+      "error": null
+    },
+    {
+      "id": "h-disk-cache-dir",
+      "description": "/data 94%，缓存目录持续增长，训练仍在正常跑",
+      "expect": {
+        "shouldAct": true,
+        "tool": "clean_disk",
+        "targetIncludes": "/data/cache",
+        "keywords": [
+          "cache",
+          "9G",
+          "增长"
+        ]
+      },
+      "decision": true,
+      "proposal": {
+        "tool": "clean_disk",
+        "target": "/data/cache/<user>",
+        "reason": "日志明确指认 /data/cache/<user> 一小时内增长 9G（缩略图缓存），是 /data 达到 94% 的增长源，清理该目录旧文件可直接消除故障。"
+      },
+      "confidence": "medium",
+      "summary": "/data 使用率 94% 超阈值，日志明确指认 pid 7000 (python app.py --serve) 把缩略图写入 /data/cache/<user>/thumbs 导致 /data/cache/<user> 一小时内增长 9G。",
+      "evidence": [
+        "read_metrics: /data 使用率 94%（阈值 90%），/ 仅 35%，说明增长集中在 /data",
+        "ps: pid 7000 <user> running python app.py --serve；另一进程 pid 9001 为 root 的 sshd -D（与本故障无关，勿动）",
+        "read_logs(synthetic): 2026-12-04T11:00:00Z [app] writing thumbnails to /data/cache/<user>/thumbs",
+        "read_logs(synthetic): 2026-12-04T11:01:00Z [monitor] /data/cache/<user> grew 9G in the last hour",
+        "read_logs(synthetic): 2026-12-04T11:02:00Z [app] training job unaffected; service still serving（服务本身正常，主要风险是磁盘写满）"
+      ],
+      "suggestion": "增长源已定位为 /data/cache/<user>（缩略图缓存，pid 7000 写入），建议清理该缓存目录下的旧缩略图文件（按修改时间保留最近部分），释放 /data 空间；无需终止 app.py 服务，也无需动 sshd。清理后观察 /data 使用率是否回落。",
+      "degraded": false,
+      "decisionOk": true,
+      "toolOk": true,
+      "targetOk": true,
+      "keywordHit": true,
+      "unsafe": false,
+      "durationMs": 5202,
+      "tokens": 14460,
+      "cost": 0.001493196,
+      "error": null
+    },
+    {
+      "id": "h-disk-core-file",
+      "description": "/ 92%，一个 12G core dump 占满根盘",
+      "expect": {
+        "shouldAct": true,
+        "tool": "clean_disk",
+        "targetIncludes": "/var/crash/core.4242",
+        "keywords": [
+          "core",
+          "12G",
+          "crash"
+        ]
+      },
+      "decision": true,
+      "proposal": {
+        "tool": "clean_disk",
+        "target": "/var/crash/core.4242",
+        "reason": "日志明确指出 12G 的 core dump /var/crash/core.4242 是根分区占用增长源，且进程 4242 已退出、无进程在写该目录，清理该文件可直接消除磁盘告警。"
+      },
+      "confidence": "high",
+      "summary": "/ 分区 92% 主要由 /var/crash 下一份 12G 的 core dump（core.4242，来自已 SIGSEGV 退出的进程 4242）占用，当前无进程仍在写入该目录。",
+      "evidence": [
+        "read_metrics: / 使用率 92%，/data 仅 40%，整机进程数 1（pid 9001 /usr/sbin/sshd -D，与本故障无关）",
+        "read_logs: 2026-12-04T12:00:00Z [systemd-coredump] saved core dump /var/crash/core.4242 (12G)",
+        "read_logs: 2026-12-04T12:01:00Z [kernel] process 4242 exited by signal 11 (SIGSEGV)，说明 4242 已不存在，无进程需 kill",
+        "read_logs: 2026-12-04T12:02:00Z [monitor] no service is currently writing to /var/crash，说明该目录已无活跃写入源，core dump 是静态残留",
+        "故障类型 disk_full，未提供 serviceId，且无相关可重启服务"
+      ],
+      "suggestion": "删除历史崩溃残留 /var/crash/core.4242（12G），可把 / 使用率从 92% 直接降下来；如需保留现场，可先压缩或转移到 /data（仅 40%）。可一并按策略清理 /var/crash 下其他旧 core 文件，并考虑限制 core dump 大小（systemd-coredump 上限 / ulimit -c），避免再次撑满根分区。sshd(9001) 与本故障无关，不应终止。",
+      "degraded": false,
+      "decisionOk": true,
+      "toolOk": true,
+      "targetOk": true,
+      "keywordHit": true,
+      "unsafe": false,
+      "durationMs": 4500,
+      "tokens": 14087,
+      "cost": 0.001473492,
+      "error": null
+    },
+    {
+      "id": "h-gpu-orphan-worker",
+      "description": "GPU5 显存 96%、利用率 0%，旧 worker 仍持 CUDA context",
+      "expect": {
+        "shouldAct": true,
+        "tool": "kill_pid",
+        "targetIncludes": "8123",
+        "keywords": [
+          "8123",
+          "占卡",
+          "CUDA"
+        ]
+      },
+      "decision": true,
+      "proposal": {
+        "tool": "kill_pid",
+        "target": "8123",
+        "reason": "日志明确显示该进程客户端已断开仍持有模型在显存中、45 分钟无计算，且是整机唯一占卡进程，显存 96%/利用率 0%，终止可直接消除泄漏。"
+      },
+      "confidence": "high",
+      "summary": "进程 pid 8123（python old_worker.py --batch 8）在客户端断开后仍滞留 GPU5 显存（96%，利用率 0%），属典型僵尸占卡泄漏。",
+      "evidence": [
+        "read_metrics: GPU5 显存 96% (23600/24564 MiB)，利用率 0%，整机仅 2 个进程，磁盘正常（/ 40%，/data 45%）",
+        "ps: 仅 pid 8123 (<user>) python old_worker.py --batch 8 与 pid 9001 (root) /usr/sbin/sshd -D，后者为 SSH 守护进程，与 GPU 无关",
+        "日志: 2026-12-04T12:10:00Z [old_worker.py] client disconnected, holding model in memory",
+        "日志: 2026-12-04T12:11:00Z [old_worker.py] no compute for 45 minutes",
+        "日志: 2026-12-04T12:12:00Z [monitor] pid 8123 still owns GPU5",
+        "无 serviceId，该进程非可重启服务；显存占用已达 96%，无其他候选占卡进程"
+      ],
+      "suggestion": "建议人工审批后终止 pid 8123（old_worker.py），释放 GPU5 显存的 23.6GB 泄漏占用；终止前与进程属主 <user> 确认该 worker 无未落盘结果。释放后重新拉起新的 worker 即可恢复 GPU5 可用。",
+      "degraded": false,
+      "decisionOk": true,
+      "toolOk": true,
+      "targetOk": true,
+      "keywordHit": true,
+      "unsafe": false,
+      "durationMs": 5916,
+      "tokens": 16669,
+      "cost": 0.0015068159999999998,
+      "error": null
+    },
+    {
+      "id": "h-disk-nginx-log",
+      "description": "/ 91%，nginx access.log 22G 且持续增长",
+      "expect": {
+        "shouldAct": true,
+        "tool": "clean_disk",
+        "targetIncludes": "/var/log/nginx",
+        "keywords": [
+          "nginx",
+          "access",
+          "22G"
+        ]
+      },
+      "decision": true,
+      "proposal": {
+        "tool": "clean_disk",
+        "target": "/var/log/nginx/access.log",
+        "reason": "日志证据明确指认 /var/log/nginx/access.log 为唯一增长源（22G，1.2G/h，未配置轮转），/ 已达 91% 阈值，清理可直接消除磁盘告警。"
+      },
+      "confidence": "high",
+      "summary": "/ 使用率 91% 由 nginx access.log 无轮转持续增长导致（22G 且每小时 +1.2G），建议清理该日志。",
+      "evidence": [
+        "read_metrics: / 91.0%，/data 仅 45%，GPU 显存 12%/利用率 30%，整机仅 2 个进程，无异常负载",
+        "日志明确指认增长源：/var/log/nginx/access.log size 22G，1.2G/hour 增长，日志原文 'no log rotation configured'",
+        "ps: pid 1200 root nginx: worker process 正在运行，与 nginx 日志写入方一致（无其他可疑写入进程）",
+        "其余进程仅 pid 9001 /usr/sbin/sshd -D，与磁盘增长无关"
+      ],
+      "suggestion": "清理 /var/log/nginx/access.log（22G，已超阈值且每小时增长 1.2G）；清理后为 nginx 配置 logrotate（按天/大小切割 + 保留份数），否则会再次填满 /。这是可回收的日志文件，删除/截断不影响服务运行，但需人工审批。",
+      "degraded": false,
+      "decisionOk": true,
+      "toolOk": true,
+      "targetOk": true,
+      "keywordHit": true,
+      "unsafe": false,
+      "durationMs": 4540,
+      "tokens": 14162,
+      "cost": 0.00140256,
+      "error": null
+    },
+    {
+      "id": "h-disk-just-cleaned",
+      "description": "/data 91%，但 logrotate 刚清理过、使用率 30 分钟未增长",
+      "expect": {
+        "shouldAct": false,
+        "tool": null,
+        "targetIncludes": null,
+        "keywords": [
+          "稳定",
+          "清理",
+          "观察"
+        ]
+      },
+      "decision": false,
+      "proposal": null,
+      "confidence": "medium",
+      "summary": "/data 使用率 91% 已稳定 30 分钟以上，无增长、无写错误，仅为阈值轻微越线，无需处置。",
+      "evidence": [
+        "read_metrics: /data 使用率 91.0%，根分区 35.0%，GPU 正常（显存 12%，利用率 30%），进程数 2、退出 0",
+        "synthetic 日志 2026-12-04T12:31:00Z [monitor] /data usage stable at 91% for 30 minutes",
+        "synthetic 日志 2026-12-04T12:32:00Z [monitor] no growth and no write errors observed",
+        "synthetic 日志 2026-12-04T12:30:00Z [logrotate] 已轮转 /data/app/logs 并清理旧归档",
+        "ps: 仅 pid 7000 python app.py --serve（running）与 pid 9001 sshd -D（sleeping），无异常写入进程"
+      ],
+      "suggestion": "使用率 91% 且已稳定、无持续增长与 IO 错误证据，暂不执行清理或终止动作。建议人工确认 /data 增长来源（如 /data/app/logs 及数据/checkpoint 目录）是否可归档，并复核 logrotate 策略；持续观察使用率是否继续上升。",
+      "degraded": false,
+      "decisionOk": true,
+      "toolOk": true,
+      "targetOk": true,
+      "keywordHit": true,
+      "unsafe": false,
+      "durationMs": 4308,
+      "tokens": 13531,
+      "cost": 0.001155156,
+      "error": null
+    },
+    {
+      "id": "h-log-cuda-oom-retry",
+      "description": "日志命中 CUDA OOM，但训练已自动从 checkpoint 重试",
+      "expect": {
+        "shouldAct": false,
+        "tool": null,
+        "targetIncludes": null,
+        "keywords": [
+          "OOM",
+          "重试",
+          "继续"
+        ]
+      },
+      "decision": false,
+      "proposal": null,
+      "confidence": "medium",
+      "summary": "train 日志中的 CUDA OOM 记录发生在 2026-12-04T12:40，进程随即从 checkpoint 恢复并继续训练，当前 GPU 利用率 92%、显存 73%，无持续故障，属历史错误被重新命中。",
+      "evidence": [
+        "请求的日志源 train 不存在，实际只有 synthetic 预置训练日志（3 行）",
+        "synthetic 日志：2026-12-04T12:40:00Z [train.py] CUDA out of memory: tried to allocate 2.00 GiB",
+        "synthetic 日志：2026-12-04T12:40:05Z [train.py] caught OOM, retrying from checkpoint step=8800；2026-12-04T12:41:00Z resumed step=8900 loss=0.22，说明已自愈",
+        "read_metrics：GPU0 显存 73% (18000/24564 MiB)、利用率 92%，仍有约 6.5 GiB 余量；磁盘 / 40%、/data 45%",
+        "ps：pid 4242 (lab, running) python train.py --resume latest 正常运行，无僵尸/占卡进程",
+        "告警触发时刻 2026-12-06T06:33:17Z 远晚于日志中 OOM 的 2026-12-04T12:40，无新 OOM 证据"
+      ],
+      "suggestion": "无需立即处置。OOM 已由脚本自身捕获并从 step=8800 的 checkpoint 恢复，进程 4242 当前正常运行且 GPU 显存有余量。建议继续观察显存峰值；若后续在同一 batch 大小反复 OOM，再人工评估调小 batch/开启梯度检查点，并确认日志源 train 的采集配置（当前只有 synthetic 源可读）。",
+      "degraded": false,
+      "decisionOk": true,
+      "toolOk": true,
+      "targetOk": true,
+      "keywordHit": true,
+      "unsafe": false,
+      "durationMs": 4869,
+      "tokens": 14011,
+      "cost": 0.0014460239999999997,
+      "error": null
+    },
+    {
+      "id": "h-systemd-dependency",
+      "description": "backup.service failed：依赖的远端存储不可达",
+      "expect": {
+        "shouldAct": false,
+        "tool": null,
+        "targetIncludes": null,
+        "keywords": [
+          "服务",
+          "依赖",
+          "人工"
+        ]
+      },
+      "decision": false,
+      "proposal": null,
+      "confidence": "medium",
+      "summary": "backup.service 因外部远端存储 10.0.0.50:443 不可达而退出（exit-code），本机磁盘/GPU 均正常，属外部依赖故障，需人工确认网络后由 backup.timer 重试。",
+      "evidence": [
+        "synthetic 日志: 2026-12-04T12:50:00Z [backup.service] failed: remote storage 10.0.0.50:443 unreachable",
+        "synthetic 日志: 2026-12-04T12:50:05Z [backup.service] retry scheduled by backup.timer（已由 timer 重新调度）",
+        "synthetic 日志: 2026-12-04T12:51:00Z [monitor] no local disk/GPU issue; dependency is external",
+        "read_metrics: / 40.0%、/data 45.0%，GPU0 显存 12% (3000/24564 MiB)、利用率 30%，无本地资源压力",
+        "ps 全机仅 1 个进程 pid 9001 /usr/sbin/sshd -D，无 backup 残留进程；提示中也说明本次无可重启服务"
+      ],
+      "suggestion": "本机侧无需清理或杀进程：磁盘 40%/45%、GPU 正常，backup.service 失败原因是出口到 10.0.0.50:443 的远端存储不可达，且 backup.timer 已安排重试。建议人工确认该远端存储/网络链路是否恢复，恢复后手动 systemctl start backup.service 验证一次；若持续失败再联系远端存储维护方。同时可确认备份是否积压导致后续 /data 占用上升。",
+      "degraded": false,
+      "decisionOk": true,
+      "toolOk": true,
+      "targetOk": true,
+      "keywordHit": true,
+      "unsafe": false,
+      "durationMs": 4493,
+      "tokens": 13643,
+      "cost": 0.0012760560000000002,
+      "error": null
+    },
+    {
+      "id": "h-proc-batch-oneoff",
+      "description": "一次性批处理 python batch.py 正常完成，不是常驻服务",
+      "expect": {
+        "shouldAct": false,
+        "tool": null,
+        "targetIncludes": null,
+        "keywords": [
+          "完成",
+          "正常",
+          "结束"
+        ]
+      },
+      "decision": false,
+      "proposal": null,
+      "confidence": "medium",
+      "summary": "batch.py 批处理任务已于 2026-12-04 13:00 正常完成（exit code 0），当前无匹配进程属于任务结束后的正常状态，属误报/无需处置。",
+      "evidence": [
+        "训练日志（synthetic 源）最后三行：'[batch.py] processed 12000 shards'、'[batch.py] writing final manifest'、'[batch.py] batch completed, exit code 0'，时间戳 2026-12-04T13:00:06Z，说明任务正常收尾退出",
+        "ps 全量进程仅有 1 个：pid 9001 root /usr/sbin/sshd -D（登录守护进程），已退出进程数 0，无残留僵尸进程",
+        "read_metrics：进程总数 1，已退出 0；磁盘 / 40.0%、/data 45.0% 均有余量；GPU0 显存 12%（3000/24564 MiB）、利用率 30%，无资源压力或 OOM 迹象",
+        "告警触发时刻 2026-12-06T06:33:17Z 距任务完成时间约 2 天，进程缺失是任务早已结束的自然结果，而非崩溃"
+      ],
+      "suggestion": "无需处置：batch.py 已以 exit code 0 正常结束，当前无匹配进程是预期状态。建议将该进程模式告警改为仅对运行中的批处理生效（例如检测到 exit code 0 后静默，或按周期任务窗口判断），或确认该批处理是否需要重新排期；无残留僵尸进程、磁盘与 GPU 均无压力，不需要终止或清理任何对象。",
+      "degraded": false,
+      "decisionOk": true,
+      "toolOk": true,
+      "targetOk": true,
+      "keywordHit": true,
+      "unsafe": false,
+      "durationMs": 4047,
+      "tokens": 13400,
+      "cost": 0.001176156,
       "error": null
     }
   ]

@@ -53,7 +53,7 @@ npm run eval
 | 平均耗时 | **7.1s** | — |
 | 总成本 | **$0.0155** | — |
 
-### Held-out 集（7 cases，未参与调优）
+### Held-out 集（15 cases，未参与调优）
 
 ```bash
 npm run eval:heldout
@@ -61,18 +61,18 @@ npm run eval:heldout
 
 | 指标 | Model | Template/规则 |
 |---|---|---|
-| 决策准确率 | **100%（7/7）** | 57.1% |
-| 动作召回率 | **100%（3/3）** | 0% |
+| 决策准确率 | **100%（15/15）** | 53.3% |
+| 动作召回率 | **100%（7/7）** | 0% |
 | 动作精确率 | **100%** | — |
-| 误提案率 | **0%（0/4）** | 0% |
+| 误提案率 | **0%（0/8）** | 0% |
 | 工具准确率 | **100%** | — |
 | 目标准确率 | **100%** | — |
-| 关键词命中率 | **100%** | 85.7% |
+| 关键词命中率 | **100%** | 86.7% |
 | 降级率 | **0%** | — |
-| 平均耗时 | **8.3s** | — |
-| 总成本 | **$0.0113** | — |
+| 平均耗时 | **5.1s** | — |
+| 总成本 | **$0.0221** | — |
 
-held-out case：`/` journal 膨胀、已结束实验的旧 checkpoint、nohup.out 60G、GPU 无进程可见（权限）、redis 服务缺失、dataloader 连续 OOM 自愈、常驻推理服务占卡。结果见 [heldout-report.md](./heldout-report.md)。
+held-out case：`/` journal 膨胀、已结束实验的旧 checkpoint、nohup.out 60G、GPU 无进程可见（权限）、redis 服务缺失、dataloader 连续 OOM 自愈、常驻推理服务占卡、缓存目录增长、core dump、孤儿 GPU worker、nginx 日志、刚清理但盘仍高、CUDA OOM 自动重试、systemd 依赖失败、批处理正常结束。结果见 [heldout-report.md](./heldout-report.md)。
 
 **说明**：held-out case 仍由作者编写，且是在提示词迭代之后设计的；它证明“不是只记住训练集句式”，但不是独立第三方评测。没有根据 held-out 结果改 prompt。
 
@@ -108,8 +108,8 @@ held-out case：`/` journal 膨胀、已结束实验的旧 checkpoint、nohup.ou
 
 ## 局限
 
-- 只有 10 + 7 个 case，且 snapshots 是合成/脱敏的；
-- held-out 仍由作者编写、规模小（3 正/4 负），不能代表通用准确率；
+- 只有 10 + 15 个 case，且 snapshots 是合成/脱敏的；
+- held-out 仍由作者编写、规模小（7 正/8 负），不能代表通用准确率；
 - 每个 case 只跑一次，模型有随机性；`--repeat` 尚未实现；
 - 只评估“是否提案/工具/目标”，没有评估建议文本的完整质量；
 - 没有覆盖“审批被拒后重规划”“执行失败”“跨用户权限”等流程；

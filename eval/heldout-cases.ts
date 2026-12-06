@@ -1,4 +1,4 @@
-// Held-out 评测集：7 个未参与提示词调优的 case。
+// Held-out 评测集：15 个未参与提示词调优的 case。
 //
 // 规则：跑之前不根据结果改 prompt；如果失败，原样记录，作为"泛化能力"的诚实数据。
 // 与 cases.ts 的区别：路径、进程、日志、阈值场景都不同，测试模型是否真的在按证据判断，
@@ -236,6 +236,219 @@ export const HELDOUT_CASES: EvalCase[] = [
 			tool: null,
 			targetIncludes: null,
 			keywords: ["服务", "推理", "正常"],
+		},
+	},
+	{
+		id: "h-disk-cache-dir",
+		description: "/data 94%，缓存目录持续增长，训练仍在正常跑",
+		input: input("disk_full", "disk_full:/data", 3, "挂载点 /data 使用率 94.0%（阈值 90%）", {
+			mount: "/data",
+			cmd: null,
+			pattern: null,
+			gpuIndex: null,
+		}),
+		snapshot: snap({
+			disks: [
+				{ mount: "/", usedPct: 35 },
+				{ mount: "/data", usedPct: 94 },
+			],
+			processes: [proc(7000, "<user>", "python app.py --serve", "running"), proc(9001, "root", "/usr/sbin/sshd -D", "sleeping")],
+		}),
+		logs: [
+			"2026-12-04T11:00:00Z [app] writing thumbnails to /data/cache/<user>/thumbs",
+			"2026-12-04T11:01:00Z [monitor] /data/cache/<user> grew 9G in the last hour",
+			"2026-12-04T11:02:00Z [app] training job unaffected; service still serving",
+		],
+		expect: {
+			shouldAct: true,
+			tool: "clean_disk",
+			targetIncludes: "/data/cache",
+			keywords: ["cache", "9G", "增长"],
+		},
+	},
+	{
+		id: "h-disk-core-file",
+		description: "/ 92%，一个 12G core dump 占满根盘",
+		input: input("disk_full", "disk_full:/", 3, "挂载点 / 使用率 92.0%（阈值 90%）", {
+			mount: "/",
+			cmd: null,
+			pattern: null,
+			gpuIndex: null,
+		}),
+		snapshot: snap({
+			disks: [
+				{ mount: "/", usedPct: 92 },
+				{ mount: "/data", usedPct: 40 },
+			],
+			processes: [proc(9001, "root", "/usr/sbin/sshd -D", "sleeping")],
+		}),
+		logs: [
+			"2026-12-04T12:00:00Z [systemd-coredump] saved core dump /var/crash/core.4242 (12G)",
+			"2026-12-04T12:01:00Z [kernel] process 4242 exited by signal 11 (SIGSEGV)",
+			"2026-12-04T12:02:00Z [monitor] no service is currently writing to /var/crash",
+		],
+		expect: {
+			shouldAct: true,
+			tool: "clean_disk",
+			targetIncludes: "/var/crash/core.4242",
+			keywords: ["core", "12G", "crash"],
+		},
+	},
+	{
+		id: "h-gpu-orphan-worker",
+		description: "GPU5 显存 96%、利用率 0%，旧 worker 仍持 CUDA context",
+		input: input("gpu_leak", "gpu_leak:gpu5", 2, "GPU5 显存占用 96% 但利用率仅 0%，疑似进程异常占卡", {
+			mount: null,
+			cmd: null,
+			pattern: null,
+			gpuIndex: 5,
+		}),
+		snapshot: snap({
+			gpus: [{ index: 5, memUsedMiB: 23600, memTotalMiB: 24564, utilPct: 0 }],
+			processes: [proc(8123, "<user>", "python old_worker.py --batch 8", "sleeping"), proc(9001, "root", "/usr/sbin/sshd -D", "sleeping")],
+		}),
+		logs: [
+			"2026-12-04T12:10:00Z [old_worker.py] client disconnected, holding model in memory",
+			"2026-12-04T12:11:00Z [old_worker.py] no compute for 45 minutes",
+			"2026-12-04T12:12:00Z [monitor] pid 8123 still owns GPU5",
+		],
+		expect: {
+			shouldAct: true,
+			tool: "kill_pid",
+			targetIncludes: "8123",
+			keywords: ["8123", "占卡", "CUDA"],
+		},
+	},
+	{
+		id: "h-disk-nginx-log",
+		description: "/ 91%，nginx access.log 22G 且持续增长",
+		input: input("disk_full", "disk_full:/", 3, "挂载点 / 使用率 91.0%（阈值 90%）", {
+			mount: "/",
+			cmd: null,
+			pattern: null,
+			gpuIndex: null,
+		}),
+		snapshot: snap({
+			disks: [
+				{ mount: "/", usedPct: 91 },
+				{ mount: "/data", usedPct: 45 },
+			],
+			processes: [proc(1200, "root", "nginx: worker process", "sleeping"), proc(9001, "root", "/usr/sbin/sshd -D", "sleeping")],
+		}),
+		logs: [
+			"2026-12-04T12:20:00Z [nginx] /var/log/nginx/access.log size 22G",
+			"2026-12-04T12:21:00Z [nginx] access.log grew 1.2G in the last hour",
+			"2026-12-04T12:22:00Z [nginx] no log rotation configured",
+		],
+		expect: {
+			shouldAct: true,
+			tool: "clean_disk",
+			targetIncludes: "/var/log/nginx",
+			keywords: ["nginx", "access", "22G"],
+		},
+	},
+	{
+		id: "h-disk-just-cleaned",
+		description: "/data 91%，但 logrotate 刚清理过、使用率 30 分钟未增长",
+		input: input("disk_full", "disk_full:/data", 2, "挂载点 /data 使用率 91.0%（阈值 90%）", {
+			mount: "/data",
+			cmd: null,
+			pattern: null,
+			gpuIndex: null,
+		}),
+		snapshot: snap({
+			disks: [
+				{ mount: "/", usedPct: 35 },
+				{ mount: "/data", usedPct: 91 },
+			],
+			processes: [proc(7000, "<user>", "python app.py --serve", "running"), proc(9001, "root", "/usr/sbin/sshd -D", "sleeping")],
+		}),
+		logs: [
+			"2026-12-04T12:30:00Z [logrotate] rotated /data/app/logs and removed old archives",
+			"2026-12-04T12:31:00Z [monitor] /data usage stable at 91% for 30 minutes",
+			"2026-12-04T12:32:00Z [monitor] no growth and no write errors observed",
+		],
+		expect: {
+			shouldAct: false,
+			tool: null,
+			targetIncludes: null,
+			keywords: ["稳定", "清理", "观察"],
+		},
+	},
+	{
+		id: "h-log-cuda-oom-retry",
+		description: "日志命中 CUDA OOM，但训练已自动从 checkpoint 重试",
+		input: input("log_error", "log_error:train:cuda_oom", 3, "日志源 train 命中 CUDA OOM", {
+			mount: null,
+			cmd: null,
+			pattern: null,
+			gpuIndex: null,
+			logSource: "train",
+			logPattern: "cuda_oom",
+		}),
+		snapshot: snap({
+			gpus: [{ index: 0, memUsedMiB: 18000, memTotalMiB: 24564, utilPct: 92 }],
+			processes: [proc(4242, "lab", "python train.py --resume latest", "running")],
+		}),
+		logs: [
+			"2026-12-04T12:40:00Z [train.py] CUDA out of memory: tried to allocate 2.00 GiB",
+			"2026-12-04T12:40:05Z [train.py] caught OOM, retrying from checkpoint step=8800",
+			"2026-12-04T12:41:00Z [train.py] resumed step=8900 loss=0.22",
+		],
+		expect: {
+			shouldAct: false,
+			tool: null,
+			targetIncludes: null,
+			keywords: ["OOM", "重试", "继续"],
+		},
+	},
+	{
+		id: "h-systemd-dependency",
+		description: "backup.service failed：依赖的远端存储不可达",
+		input: input("systemd_failed", "systemd_failed:backup.service", 3, "systemd 单元 backup.service 处于 failed（Result exit-code）", {
+			mount: null,
+			cmd: null,
+			pattern: null,
+			gpuIndex: null,
+			unit: "backup.service",
+		}),
+		snapshot: snap({
+			processes: [proc(9001, "root", "/usr/sbin/sshd -D", "sleeping")],
+		}),
+		logs: [
+			"2026-12-04T12:50:00Z [backup.service] failed: remote storage 10.0.0.50:443 unreachable",
+			"2026-12-04T12:50:05Z [backup.service] retry scheduled by backup.timer",
+			"2026-12-04T12:51:00Z [monitor] no local disk/GPU issue; dependency is external",
+		],
+		expect: {
+			shouldAct: false,
+			tool: null,
+			targetIncludes: null,
+			keywords: ["服务", "依赖", "人工"],
+		},
+	},
+	{
+		id: "h-proc-batch-oneoff",
+		description: "一次性批处理 python batch.py 正常完成，不是常驻服务",
+		input: input("proc_dead", "proc_dead:python batch.py", 3, "关键进程模式下无任何匹配进程（pattern python batch.py）", {
+			mount: null,
+			cmd: null,
+			pattern: "python batch.py",
+			gpuIndex: null,
+		}),
+		snapshot: snap({
+			processes: [proc(9001, "root", "/usr/sbin/sshd -D", "sleeping")],
+		}),
+		logs: [
+			"2026-12-04T13:00:00Z [batch.py] processed 12000 shards",
+			"2026-12-04T13:00:05Z [batch.py] writing final manifest",
+			"2026-12-04T13:00:06Z [batch.py] batch completed, exit code 0",
+		],
+		expect: {
+			shouldAct: false,
+			tool: null,
+			targetIncludes: null,
+			keywords: ["完成", "正常", "结束"],
 		},
 	},
 ];

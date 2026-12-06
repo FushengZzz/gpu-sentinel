@@ -355,8 +355,8 @@ judge 执行；dismiss/release 只加在 `server.ts`，不得给模型或 CLI �
 | [M4-compaction.md](docs/M4-compaction.md) | compaction 成本实验 |
 | [M4-cost.md](docs/M4-cost.md) | 真实模型成本 + 降级调查 |
 | [feishu-demo.md](docs/feishu-demo.md) | 巡检→诊断→飞书审批→执行 全流程演练 |
-| [eval/README.md](eval/README.md) | 诊断评测：训练集 10 + held-out 7、指标定义、三轮提示词迭代与过拟合说明 |
-| [eval/heldout-report.md](eval/heldout-report.md) | held-out 结果（7/7 决策、误提案 0、$0.0113） |
+| [eval/README.md](eval/README.md) | 诊断评测：训练集 10 + held-out 15、指标定义、三轮提示词迭代与过拟合说明 |
+| [eval/heldout-report.md](eval/heldout-report.md) | held-out 结果（15/15 决策、误提案 0、$0.0221） |
 
 **接手后建议的第一件事**：跑 `npm test` + `npm run chaos -- --runs 5`，
 确认基线全绿；再读 `docs/design.md` 的 §5.6（审批流程）和 §7（ADR）。
