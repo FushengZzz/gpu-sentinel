@@ -1,0 +1,81 @@
+{
+  "model": {
+    "chat": "deepseek-flash",
+    "diagnostic": "deepseek-flash"
+  },
+  "patrol": {
+    "intervalMs": 30000,
+    "aggregateWindowMs": 90000,
+    "aggregateHits": 3
+  },
+  "lifecycle": {
+    "recoveryQuietMs": 270000,
+    "dismissSuppressMs": 21600000
+  },
+  "incident": {
+    "diagnosisTimeoutMs": 600000,
+    "maxTurns": 10
+  },
+  "rules": {
+    "diskFullPct": 90,
+    "watchProcesses": [
+      "python.*train"
+    ]
+  },
+  "approval": {
+    "deadlineMs": 600000,
+    "allowKillPatterns": [
+      "^python .*train"
+    ],
+    "cleanDirs": []
+  },
+  "metrics": {
+    "source": "ssh",
+    "ssh": {
+      "alias": "cv2026"
+    }
+  },
+  "logs": {
+    "maxTotalLines": 120,
+    "maxBytes": 65536,
+    "sources": [
+      {
+        "name": "own_train",
+        "kind": "files",
+        "roots": [
+          "~/data"
+        ],
+        "patterns": [
+          "*.log",
+          "*.out"
+        ],
+        "maxFiles": 3,
+        "maxAgeMinutes": 240,
+        "maxDepth": 4
+      },
+      {
+        "name": "kernel",
+        "kind": "journal",
+        "kernel": true,
+        "since": "-30min"
+      }
+    ]
+  },
+  "actions": {
+    "dryRun": true
+  },
+  "notify": {
+    "webhookUrl": "",
+    "localFallback": true,
+    "kinds": [
+      "approval",
+      "escalation",
+      "system"
+    ]
+  },
+  "server": {
+    "port": 4780,
+    "host": "127.0.0.1",
+    "publicUrl": "http://127.0.0.1:4780"
+  }
+}

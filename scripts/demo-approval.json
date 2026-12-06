@@ -1,0 +1,38 @@
+{
+	"model": {
+		"chat": "deepseek-flash",
+		"diagnostic": "deepseek-flash"
+	},
+	"patrol": {
+		"intervalMs": 1000,
+		"aggregateWindowMs": 3000,
+		"aggregateHits": 3
+	},
+	"rules": {
+		"diskFullPct": 90,
+		"watchProcesses": [
+			"python.*train"
+		]
+	},
+	"metrics": {
+		"source": "synthetic",
+		"synthetic": {
+			"scriptPath": "scripts/demo-always-full.json"
+		}
+	},
+	"approval": {
+		"deadlineMs": 300000,
+		"allowKillPatterns": [
+			"^python .*train"
+		],
+		"cleanDirs": [
+			{
+				"path": "/data/runs",
+				"minAgeDays": 0
+			}
+		]
+	},
+	"actions": {
+		"dryRun": true
+	}
+}

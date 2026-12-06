@@ -1,0 +1,12 @@
+{
+	"base": {
+		"disks": [
+			{ "mount": "/data", "usedPct": 96 },
+			{ "mount": "/", "usedPct": 45 }
+		],
+		"gpus": [{ "index": 0, "memUsedMiB": 8000, "memTotalMiB": 24564, "utilPct": 95 }],
+		"processes": [{ "pid": 4242, "user": "lab", "cmd": "python train.py --gpu 0", "state": "running" }]
+	},
+	"stages": [{ "label": "always-full", "ticks": 20, "disks": [{ "mount": "/data", "fromPct": 96 }] }],
+	"loop": true
+}

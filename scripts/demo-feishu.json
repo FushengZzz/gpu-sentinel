@@ -1,0 +1,62 @@
+{
+  "model": {
+    "chat": "deepseek-flash",
+    "diagnostic": "deepseek-flash"
+  },
+  "patrol": {
+    "intervalMs": 1000,
+    "aggregateWindowMs": 3000,
+    "aggregateHits": 3
+  },
+  "lifecycle": {
+    "recoveryQuietMs": 9000,
+    "dismissSuppressMs": 3600000
+  },
+  "rules": {
+    "diskFullPct": 90,
+    "watchProcesses": [
+      "python.*train"
+    ]
+  },
+  "approval": {
+    "deadlineMs": 600000,
+    "allowKillPatterns": [
+      "^python .*train"
+    ],
+    "cleanDirs": [
+      {
+        "path": "/data/runs",
+        "minAgeDays": 0,
+        "keepNewest": 1,
+        "include": [
+          "ckpt-*.pt"
+        ],
+        "maxFiles": 50,
+        "maxBytes": 10737418240
+      }
+    ]
+  },
+  "metrics": {
+    "source": "synthetic",
+    "synthetic": {
+      "scriptPath": "scripts/demo-always-full.json"
+    }
+  },
+  "actions": {
+    "dryRun": true
+  },
+  "notify": {
+    "webhookUrl": "",
+    "localFallback": true,
+    "kinds": [
+      "approval",
+      "escalation",
+      "system"
+    ]
+  },
+  "server": {
+    "port": 4780,
+    "host": "127.0.0.1",
+    "publicUrl": "http://127.0.0.1:4780"
+  }
+}

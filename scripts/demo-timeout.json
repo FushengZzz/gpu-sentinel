@@ -1,0 +1,26 @@
+{
+	"model": {
+		"chat": "deepseek-flash",
+		"diagnostic": "deepseek-flash"
+	},
+	"patrol": {
+		"intervalMs": 1000,
+		"aggregateWindowMs": 3000,
+		"aggregateHits": 3
+	},
+	"rules": {
+		"diskFullPct": 90,
+		"watchProcesses": [
+			"python.*train"
+		]
+	},
+	"metrics": {
+		"source": "synthetic",
+		"synthetic": {
+			"scriptPath": "scripts/demo-disk-full.json"
+		}
+	},
+	"incident": {
+		"diagnosisTimeoutMs": 1000
+	}
+}

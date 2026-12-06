@@ -1,0 +1,92 @@
+{
+	"model": {
+		"chat": "deepseek-flash",
+		"diagnostic": "deepseek-flash"
+	},
+	"patrol": {
+		"intervalMs": 60000,
+		"aggregateWindowMs": 180000,
+		"aggregateHits": 3
+	},
+	"lifecycle": {
+		"recoveryQuietMs": 540000,
+		"dismissSuppressMs": 21600000,
+		"actionVerifyMs": 180000
+	},
+	"rules": {
+		"diskFullPct": 90,
+		"gpuLeakMinIdleMinutes": 60,
+		"watchProcesses": [
+			"python.*train"
+		],
+		"watchUnits": []
+	},
+	"approval": {
+		"deadlineMs": 86400000,
+		"allowKillPatterns": [
+			"^python .*train"
+		],
+			"cleanDirs": [
+				{
+					"path": "/data/scratch",
+					"minAgeDays": 3,
+					"keepNewest": 1,
+					"include": ["ckpt-*.pt"],
+					"maxFiles": 200,
+					"maxBytes": 68719476736,
+					"maxDepth": 6
+				}
+			]
+	},
+	"metrics": {
+		"source": "synthetic",
+		"ssh": {
+			"alias": "cv2026"
+		}
+	},
+	"logs": {
+		"maxTotalLines": 120,
+		"maxBytes": 65536,
+		"errorScan": {
+			"enabled": true,
+			"lines": 200,
+			"since": "-10min",
+			"patterns": [],
+			"intervalMs": 300000
+		},
+		"sources": [
+			{
+				"name": "own_train",
+				"kind": "files",
+				"roots": ["~/data"],
+				"patterns": ["*.log", "*.out"],
+				"maxFiles": 3,
+				"maxAgeMinutes": 240
+			},
+			{
+				"name": "kernel",
+				"kind": "journal",
+				"kernel": true,
+				"since": "-30min"
+			}
+		]
+	},
+	"services": [],
+	"notify": {
+		"webhookUrl": "",
+		"localFallback": true,
+		"kinds": ["approval", "escalation", "system"]
+	},
+	"server": {
+		"port": 4780,
+		"host": "127.0.0.1",
+		"publicUrl": "http://127.0.0.1:4780"
+	},
+	"incident": {
+		"diagnosisTimeoutMs": 600000,
+		"maxTurns": 10
+	},
+	"actions": {
+		"dryRun": true
+	}
+}

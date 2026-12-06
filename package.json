@@ -1,0 +1,38 @@
+{
+  "name": "gpu-sentinel",
+  "version": "0.1.0",
+  "private": true,
+  "description": "实验室 GPU 服务器值班 Agent —— 基于 @earendil-works/pi-durable 的持久化巡检/分诊/审批 Agent",
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.19.0"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json",
+    "dev": "tsx watch src/index.ts",
+    "start": "node dist/index.js",
+    "test": "tsx --test \"test/**/*.test.ts\"",
+    "smoke:model": "tsx src/smoke-model.ts",
+    "ask": "node dist/index.js --ask",
+    "status": "node dist/index.js --status",
+    "chaos": "tsx scripts/chaos.ts",
+    "report:compaction": "tsx scripts/compaction-report.ts",
+    "report:cost": "tsx scripts/cost-report.ts",
+    "eval": "tsx eval/run.ts",
+    "eval:heldout": "tsx eval/run.ts heldout",
+    "smoke:remote": "tsx scripts/remote-action-smoke.ts"
+  },
+  "dependencies": {
+    "@earendil-works/chord": "1.7.0",
+    "@earendil-works/pi-ai": "1.7.0",
+    "@earendil-works/pi-durable": "1.7.0",
+    "@earendil-works/pi-schema": "1.7.0"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.4",
+    "tsx": "4.23.15",
+    "typescript": "5.9.3"
+  }
+}

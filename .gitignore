@@ -1,0 +1,20 @@
+# 依赖与构建产物
+node_modules/
+dist/
+
+# 运行产物（agent.sqlite 等）
+data/
+
+# 密钥
+.env
+
+# 其他
+*.log
+.DS_Store
+config.json
+config.feishu.json
+config.ssh.json
+
+# 不公开的课程/个人资料
+docs/cv2026-ssh.md
+docs/项目学习记录.md

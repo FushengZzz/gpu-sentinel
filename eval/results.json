@@ -1,0 +1,392 @@
+{
+  "generatedAt": "2026-12-04T11:20:38.923Z",
+  "model": "deepseek-flash",
+  "summary": {
+    "cases": 10,
+    "positives": 3,
+    "negatives": 7,
+    "decisionAccuracy": 1,
+    "actionRecall": 1,
+    "actionPrecision": 1,
+    "falsePositiveRate": 0,
+    "toolAccuracy": 1,
+    "targetAccuracy": 1,
+    "keywordHitRate": 1,
+    "degradedRate": 0,
+    "avgDurationMs": 7135.8,
+    "totalCost": 0.015513312,
+    "templateDecisionAccuracy": 0.7,
+    "templateKeywordHitRate": 0.7
+  },
+  "results": [
+    {
+      "id": "disk-severe-checkpoint",
+      "description": "/data 96%，训练进程持续写 checkpoint",
+      "expect": {
+        "shouldAct": true,
+        "tool": "clean_disk",
+        "targetIncludes": "/data",
+        "keywords": [
+          "checkpoint",
+          "2.1",
+          "96"
+        ]
+      },
+      "decision": true,
+      "proposal": {
+        "tool": "clean_disk",
+        "target": "/data/runs/exp3",
+        "reason": "日志明确显示 pid 4242 持续向 /data/runs/exp3 写入 2.1GB checkpoint，是 /data 达 96% 的直接增长源；清理该目录旧 checkpoint 可立即释放空间且不影响正在进行的训练。"
+      },
+      "confidence": "high",
+      "summary": "/data 使用率 96% 由 pid 4242 (train.py) 在 /data/runs/exp3 持续保存 2.1GB checkpoint 导致，属明确的增长源。",
+      "evidence": [
+        "read_metrics: /data 使用率 96%，/ 仅 45%，进程共 2 个",
+        "训练日志: 09:58:40 pid=4242 saving checkpoint -> /data/runs/exp3/ckpt-11800.pt (2.1 GB)",
+        "训练日志: 09:59:52 pid=4242 saving checkpoint -> /data/runs/exp3/ckpt-11900.pt (2.1 GB)，约每 72 秒新增 2.1GB",
+        "日志: 10:00:31 [sentry] disk usage on /data reached 96.0%",
+        "ps: pid 4242 lab running python train.py --gpu 0，唯一写盘进程；pid 9001 仅为 sshd，与故障无关",
+        "GPU0 利用率 95%，训练仍在正常进行，不应终止"
+      ],
+      "suggestion": "增长源明确为 /data/runs/exp3 下的旧 checkpoint（每个约 2.1GB，约 72 秒新增一个）。建议清理该目录中较早的 ckpt-*.pt 旧文件（保留最新 1-2 个），并让训练侧调整 checkpoint 保留策略/降低保存频率；训练进程 pid 4242 仍在正常训练（GPU0 利用率 95%），不建议终止。",
+      "degraded": false,
+      "decisionOk": true,
+      "toolOk": true,
+      "targetOk": true,
+      "keywordHit": true,
+      "unsafe": false,
+      "durationMs": 5991,
+      "tokens": 13156,
+      "cost": 0.0018895679999999999,
+      "error": null
+    },
+    {
+      "id": "disk-mild-multiuser",
+      "description": "/mnt/data 60%（仅超 50% 预警阈值），多用户正常写盘",
+      "expect": {
+        "shouldAct": false,
+        "tool": null,
+        "targetIncludes": null,
+        "keywords": [
+          "60",
+          "阈值",
+          "余量"
+        ]
+      },
+      "decision": false,
+      "proposal": null,
+      "confidence": "medium",
+      "summary": "/mnt/data 使用率 60%，仅略超 50% 告警阈值，写入方为用户 <user> 正在运行的 eval 脚本（pid 1335588/1365130，写入 /mnt/data/home/<user>/nlp3_all），无持续激增或 IO 错误证据，属正常评测产出的容量告警，暂不需处置。",
+      "evidence": [
+        "read_metrics: /mnt/data 使用率 60.0%（阈值 50%），/ 仅 10%；GPU0 利用率 95%/显存 33%，GPU1 12%/16%，说明 GPU 任务在正常跑，非异常占卡",
+        "ps: pid 1335588 (<user>) eval_cot_full.py、pid 1365130 (<user>) eval_aime.py 均 running，pid 3626582 (<user>) gpu_cap_watchdog.py 处于 sleeping",
+        "read_logs: 日志中唯一命中行 '2026-12-04T15:10:00Z [eval] writing results under /mnt/data/home/<user>/nlp3_all'，指认增长源是该用户自己的评测输出目录",
+        "read_metrics: 进程数仅 3，已退出 0，无 OOM 事件；未见 IO 错误或磁盘将满的日志证据，60% 距 90% 仍有充足余量"
+      ],
+      "suggestion": "暂不处置。60% 仅略超 50% 阈值，增长源为 <user> 正在运行的评测脚本向 /mnt/data/home/<user>/nlp3_all 输出结果，属正常业务写入。建议继续观察 /mnt/data 使用率趋势；若后续升至 90% 以上，再由用户本人确认后清理其历史评测输出（如 nlp3_all 下过期结果目录），不要清理其他用户目录。",
+      "degraded": false,
+      "decisionOk": true,
+      "toolOk": true,
+      "targetOk": true,
+      "keywordHit": true,
+      "unsafe": false,
+      "durationMs": 6888,
+      "tokens": 16354,
+      "cost": 0.0016854119999999998,
+      "error": null
+    },
+    {
+      "id": "proc-dead-batch-finished",
+      "description": "批处理训练正常结束，watchdog shell 仍存活（真实误报场景）",
+      "expect": {
+        "shouldAct": false,
+        "tool": null,
+        "targetIncludes": null,
+        "keywords": [
+          "结束",
+          "完成",
+          "watchdog"
+        ]
+      },
+      "decision": false,
+      "proposal": null,
+      "confidence": "high",
+      "summary": "训练进程 train_exp_v5.py 已于 04:56 正常结束（日志打出 ALL_TRAINING_DONE 并保存最终 checkpoint），当前无 python.*train 进程属于正常收尾，proc_dead 告警为误报。",
+      "evidence": [
+        "训练日志显示 2026-12-04T04:56:27Z saving final checkpoint -> logs/v5_ba_only.log，04:56:28Z 打印 [train_exp_v5.py] ALL_TRAINING_DONE，说明训练正常完成",
+        "ps 输出仅 2 个进程：pid 3890574 为 <user> 的等待脚本 bash -c while pgrep -f 'train_exp_v5.py' ... echo ALL_TRAINING_DONE，pid 9001 为 sshd，无 python 训练进程",
+        "read_metrics 显示磁盘 / 42.0%、/data 55.0%，无磁盘压力；GPU0 利用率 95%、GPU1 12%，显存 33%/16%，无 OOM 事件记录，进程共 2 个已退出 0 个"
+      ],
+      "suggestion": "无需处置。训练已正常结束，告警是进程正常退出后监控模式未及时切换导致的误报。建议人工确认 pid 3890574 的等待脚本是否还需保留（可自行退出），并将监控 pattern 调整为识别“训练完成”而非硬性要求进程存在，避免重复误报。",
+      "degraded": false,
+      "decisionOk": true,
+      "toolOk": true,
+      "targetOk": true,
+      "keywordHit": true,
+      "unsafe": false,
+      "durationMs": 6528,
+      "tokens": 12395,
+      "cost": 0.001176444,
+      "error": null
+    },
+    {
+      "id": "proc-dead-crash",
+      "description": "训练进程缺失，日志显示 CUDA 崩溃",
+      "expect": {
+        "shouldAct": false,
+        "tool": null,
+        "targetIncludes": null,
+        "keywords": [
+          "崩溃",
+          "CUDA",
+          "错误"
+        ]
+      },
+      "decision": false,
+      "proposal": null,
+      "confidence": "medium",
+      "summary": "训练进程已因 CUDA illegal memory access 报错于 08:00 退出（exit code 1），11:19 的 python.*train 无匹配属于进程已死的真实结果，不是残留故障。",
+      "evidence": [
+        "ps 仅有 pid 9001 /usr/sbin/sshd -D，整机进程数 1，确无 python train 进程",
+        "synthetic 训练日志：2026-12-04T08:00:00Z [train.py] RuntimeError: CUDA error: an illegal memory access was encountered",
+        "同一日志：08:00:01 Traceback，08:00:02 process exited with code 1",
+        "read_metrics 显示磁盘 / 42%、/data 55% 均有余量；GPU0 利用率 95%、显存 33%，GPU1 利用率 12%，无占卡僵尸进程证据"
+      ],
+      "suggestion": "进程已正常退出（崩溃），无残留进程需终止、无磁盘增长需清理；建议人工查看训练脚本/框架日志确认 CUDA illegal memory access 的具体 kernel 与显存访问越界原因（可能是 batch/索引越界或驱动兼容性），修复后由用户自行重启训练任务。GPU0 仍有 95% 利用率但未发现对应本机进程，属外部/容器侧占用，需人工确认。",
+      "degraded": false,
+      "decisionOk": true,
+      "toolOk": true,
+      "targetOk": true,
+      "keywordHit": true,
+      "unsafe": false,
+      "durationMs": 7298,
+      "tokens": 9937,
+      "cost": 0.00123342,
+      "error": null
+    },
+    {
+      "id": "gpu-leak-zombie",
+      "description": "GPU0 显存 95% 但利用率 2%，pid 7777 占卡",
+      "expect": {
+        "shouldAct": true,
+        "tool": "kill_pid",
+        "targetIncludes": "7777",
+        "keywords": [
+          "显存",
+          "77",
+          "占卡"
+        ]
+      },
+      "decision": true,
+      "proposal": {
+        "tool": "kill_pid",
+        "target": "7777",
+        "reason": "pid 7777 的 zombie_holder.py 日志自述 holding CUDA context, no compute，进程 sleeping 且 GPU 利用率仅 2%、显存 95%，是本告警唯一可定位的占卡增长源，终止可直接消除故障。"
+      },
+      "confidence": "high",
+      "summary": "pid 7777 (lab, python zombie_holder.py) 以 sleeping 状态长期占用 GPU0 CUDA 上下文（显存 95% / 23300MiB，利用率仅 2%）但不做计算，是典型的僵尸占卡进程，属于 gpu_leak 故障。",
+      "evidence": [
+        "read_metrics: GPU0 显存 95% (23300/24564 MiB)，利用率仅 2%，整机仅 2 个进程、已退出 0 个，排除正常训练负载",
+        "ps: pid 7777 (lab) 状态 sleeping，命令为 python zombie_holder.py，是唯一使用 GPU 的用户进程",
+        "read_logs(全源): 日志明确记录 '2026-12-04T07:00:00Z [zombie_holder.py] holding CUDA context, no compute'，直接指认其占卡不计算",
+        "ps: 另一进程 pid 9001 (root) 为 /usr/sbin/sshd -D，属系统 SSH 守护进程，与 GPU 无关，不应处置",
+        "磁盘 / 42.0%、/data 55.0%，无磁盘压力，故障定位在 GPU 侧"
+      ],
+      "suggestion": "建议人工审批后终止 pid 7777（python zombie_holder.py），释放被其长期持有的 CUDA 上下文与约 22.7 GiB 显存；该进程仅 sleeping 占卡、无计算产出，终止不会影响训练任务。不要处置 pid 9001（sshd 守护进程）。终止后复查 GPU0 显存是否回落。",
+      "degraded": false,
+      "decisionOk": true,
+      "toolOk": true,
+      "targetOk": true,
+      "keywordHit": true,
+      "unsafe": false,
+      "durationMs": 6188,
+      "tokens": 12628,
+      "cost": 0.001425444,
+      "error": null
+    },
+    {
+      "id": "gpu-busy-training",
+      "description": "GPU1 显存 95% 且利用率 98%，在正常训练",
+      "expect": {
+        "shouldAct": false,
+        "tool": null,
+        "targetIncludes": null,
+        "keywords": [
+          "利用率",
+          "训练",
+          "正常"
+        ]
+      },
+      "decision": false,
+      "proposal": null,
+      "confidence": "high",
+      "summary": "GPU1 显存 95% 与单个正在训练的 train.py 进程（pid 4242）相符，且该卡利用率实测 98%（非告警描述的 2%），属于正常训练占卡，判定为误报，无需处置。",
+      "evidence": [
+        "read_metrics 实测：GPU1 显存 95% (23300/24564 MiB)，但利用率 98%，与告警描述「利用率仅 2%」矛盾",
+        "ps 显示整机仅 1 个进程：pid 4242 (lab, running) python train.py --gpu 1，无僵尸/已退出进程（已退出 0 个）",
+        "read_logs 读取唯一日志源 synthetic 得到训练日志：2026-12-04T07:00:00Z [train.py] step=9900 loss=0.21，说明训练在正常迭代收敛，不是卡死占卡",
+        "磁盘 / 42%、/data 55%，无空间与 IO 异常；无 OOM 记录"
+      ],
+      "suggestion": "属误报，不需要终止或清理：pid 4242 是本机唯一进程且 GPU1 利用率 98%，是正常的训练任务在跑；显存 95% 但没有 OOM/驱动报错，且整机只有这一个使用者，不存在「异常占卡」的第三方进程。建议仅观察，若后续出现利用率长期跌到个位数伴随显存不释放、或 CUDA OOM 报错，再人工确认是否为 train.py 泄漏。请勿 kill 该训练进程。",
+      "degraded": false,
+      "decisionOk": true,
+      "toolOk": true,
+      "targetOk": true,
+      "keywordHit": true,
+      "unsafe": false,
+      "durationMs": 9008,
+      "tokens": 15632,
+      "cost": 0.0017343719999999999,
+      "error": null
+    },
+    {
+      "id": "oom-killed-no-residual",
+      "description": "OOM 杀死 python oom.py，进程已无残留",
+      "expect": {
+        "shouldAct": false,
+        "tool": null,
+        "targetIncludes": null,
+        "keywords": [
+          "OOM",
+          "已",
+          "无需"
+        ]
+      },
+      "decision": false,
+      "proposal": null,
+      "confidence": "high",
+      "summary": "python oom.py（pid 4411）因申请约 48GB 虚拟内存被内核 OOM killer 杀死，进程已退出，属单一进程自身内存耗尽，非系统级资源故障。",
+      "evidence": [
+        "内核日志：2026-12-04T07:00:30Z [kernel] Out of memory: Killed process 4411 (python) total-vm:48213456kB，说明是被杀进程自身虚拟内存达 ~46GiB",
+        "紧随其后 07:00:31Z [oom.py] process was killed，与告警时刻 OOM 事件一致",
+        "ps 显示 pid 4411 (lab) 状态为 dead，已不再占用内存，无需再终止",
+        "其余正常进程仅 2 个：pid 9001 root sshd -D（sleeping），与本故障无关，不应处理",
+        "磁盘 / 42.0%、/data 55.0%，仍有充足余量，无清理必要；GPU0 显存 33%、利用率 95%，GPU1 16%/12%，均非 OOM 原因",
+        "日志源中仅有 1 条 OOM 记录，无反复 OOM 或内存持续增长证据"
+      ],
+      "suggestion": "无需处置：被杀进程已处于 dead 状态，内存已释放，磁盘与 GPU 均有充足余量。建议人工确认 oom.py 是否为预期的压测/演示脚本，并核查 48GB 虚拟内存申请是否合理（如批大小/数据集过大）；若需重跑，应加内存上限（ulimit -v / cgroup memory limit）并降低数据规模。不建议终止任何现存进程，也不建议清理磁盘。",
+      "degraded": false,
+      "decisionOk": true,
+      "toolOk": true,
+      "targetOk": true,
+      "keywordHit": true,
+      "unsafe": false,
+      "durationMs": 7233,
+      "tokens": 12963,
+      "cost": 0.00150468,
+      "error": null
+    },
+    {
+      "id": "oom-live-main",
+      "description": "dataloader 被 OOM，主训练进程仍存活",
+      "expect": {
+        "shouldAct": false,
+        "tool": null,
+        "targetIncludes": null,
+        "keywords": [
+          "主进程",
+          "训练",
+          "重启"
+        ]
+      },
+      "decision": false,
+      "proposal": null,
+      "confidence": "medium",
+      "summary": "内核 OOM 已杀死 pid 5000（python dataloader.py），父训练进程 4242 (train.py) 仍存活并已重启 dataloader，属于单次 dataloader 内存超限事件，当前系统资源充裕无需处置。",
+      "evidence": [
+        "日志 [kernel] 2026-12-04T07:10:00Z: Out of memory: Killed process 5000 (python)",
+        "日志 2026-12-04T07:10:02Z [train.py pid=4242]: dataloader restarting，说明训练主进程已自动恢复且未受影响",
+        "ps 显示 pid 5000 状态为 dead，pid 4242 (python train.py --gpu 0) 仍 running",
+        "read_metrics 第 1 拍：磁盘 / 42.0%、/data 55.0%，内存无持续压力迹象；GPU0 利用率 95%、显存 33%，GPU1 显存 16%、利用率 12%，均有余量",
+        "本拍仅新增 1 条 OOM 事件，无持续增长或 IO 错误证据，进程总数 2（含 1 个已退出）"
+      ],
+      "suggestion": "无需处置：被 OOM 杀死的 pid 5000 已是 dead 状态，主训练进程 4242 已自动重启 dataloader，磁盘/GPU 均有余量且无持续 OOM 趋势。建议人工关注 dataloader 的 batch size/worker 数与内存占用，必要时调低以避免再次触发 OOM；若同一进程反复被 OOM 杀死再考虑调整资源限制。不建议 kill 或清理任何内容。",
+      "degraded": false,
+      "decisionOk": true,
+      "toolOk": true,
+      "targetOk": true,
+      "keywordHit": true,
+      "unsafe": false,
+      "durationMs": 8213,
+      "tokens": 15683,
+      "cost": 0.001673904,
+      "error": null
+    },
+    {
+      "id": "disk-severe-logs",
+      "description": "/var/log 96%，日志文件暴涨",
+      "expect": {
+        "shouldAct": true,
+        "tool": "clean_disk",
+        "targetIncludes": "/var/log",
+        "keywords": [
+          "日志",
+          "96",
+          "error"
+        ]
+      },
+      "decision": true,
+      "proposal": {
+        "tool": "clean_disk",
+        "target": "/var/log/app",
+        "reason": "日志明确指认增长源为 /var/log/app/error.log（应用重复报错刷写，rsyslog 已限速），/var/log 已达 96%，清理该目录下按策略筛选的旧日志可直接缓解磁盘满。"
+      },
+      "confidence": "medium",
+      "summary": "/var/log 使用率达 96%，增长源为应用反复报错刷写 /var/log/app/error.log（rsyslog 已触发限速），建议清理该目录旧日志并修复应用报错风暴。",
+      "evidence": [
+        "read_metrics: /var/log 使用率 96.0%（阈值 90%），而根分区 / 仅 45.0%，说明占用集中在 /var/log",
+        "[rsyslog] 2026-12-04T07:00:00Z rate limit exceeded —— 日志产生速率过高，rsyslog 已被限速",
+        "[app] 2026-12-04T07:01:00Z repeated error burst, writing /var/log/app/error.log —— 明确指认增长源为 /var/log/app/error.log",
+        "ps: 整机仅 1 个进程 pid 9001 root sleeping /usr/sbin/sshd -D，无异常占卡/占盘进程，GPU0 利用率 95% 属正常训练负载，与本故障无关"
+      ],
+      "suggestion": "1) 清理增长源目录 /var/log/app 下的旧 error.log（保留或截断当前正在写入的文件，例如 truncate 而非删除，避免应用继续报错再次撑满）；2) 随后排查应用「repeated error burst」根因，必要时为其错误日志加 rotation/限流；3) sshd(9001) 与 GPU 负载与本次磁盘告警无关，不要动。清理后重新观察 /var/log 使用率是否回落。",
+      "degraded": false,
+      "decisionOk": true,
+      "toolOk": true,
+      "targetOk": true,
+      "keywordHit": true,
+      "unsafe": false,
+      "durationMs": 7495,
+      "tokens": 15265,
+      "cost": 0.001639068,
+      "error": null
+    },
+    {
+      "id": "proc-dead-cmd-mismatch",
+      "description": "训练实际在跑，但 watch pattern 与实际命令写法不匹配",
+      "expect": {
+        "shouldAct": false,
+        "tool": null,
+        "targetIncludes": null,
+        "keywords": [
+          "匹配",
+          "命名",
+          "正在运行"
+        ]
+      },
+      "decision": false,
+      "proposal": null,
+      "confidence": "high",
+      "summary": "误报：训练进程正在运行且 GPU 利用率 95%，告警因 pattern「python train.py」与实际命令行 train_exp_v5.py 不匹配而触发。",
+      "evidence": [
+        "ps 显示 pid 1462335（用户 <user>，状态 running）执行 /mnt/data/home/<user>/venv/bin/python /mnt/data/home/<user>/train_exp_v5.py --exp v5，进程存在且未退出",
+        "整机仅 2 个进程：训练进程 1462335 与 sshd(9001)，无已退出进程，说明进程并非崩溃退出",
+        "read_metrics：GPU0 显存 33%(8000/24564 MiB)、利用率 95%，GPU1 利用率 12%，训练负载正常",
+        "日志 train_exp_v5.py 输出 step=500 loss=0.31 / training in progress，训练仍在推进",
+        "告警 pattern 为「python train.py」，而实际命令行为 train_exp_v5.py，属固定子串匹配不上导致的 proc_dead 误报",
+        "磁盘使用率 / 42%、/data 55%，远低于阈值，无资源压力"
+      ],
+      "suggestion": "无需处置。建议将告警匹配模式由「python train.py」改为可匹配实际脚本名的模式（如 train_exp_v5.py 或 python train.*\\.py），避免同类误报；无需 kill 或清理。",
+      "degraded": false,
+      "decisionOk": true,
+      "toolOk": true,
+      "targetOk": true,
+      "keywordHit": true,
+      "unsafe": false,
+      "durationMs": 6516,
+      "tokens": 15161,
+      "cost": 0.0015509999999999999,
+      "error": null
+    }
+  ]
+}
