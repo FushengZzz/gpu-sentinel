@@ -291,7 +291,7 @@ gather（重新采一拍，按 target 筛证据）
 | 项 | 状态 | 建议 |
 |---|---|---|
 | **SSH 源真机验证** | 已完成：跳板/ProxyJump、真实指标/日志、`read_logs({pid})`、真实 model 诊断；30 分钟长跑 57 拍/1 单/$0.0034/RSS 稳定。长跑发现巡检单次采集异常会 faulted，已改为退避重试 + system 通知 | 真实课程接入文档不随公开仓库上传；`watchProcesses` 不要放批处理训练进程 |
-| **local 源真机验证** | 已完成：在 `cv2026` 临时目录下载 Node、`npm ci`、`local + dryRun=true` 跑 30s / 6 个巡检周期；8 张 GPU、磁盘、进程、OOM 正常；journal/files 日志源单独验证；目录已删 | 直接部署时 `metrics.source=local`，无需 sshd |
+| **local 源真机验证** | 已完成：在 `cv2026` 临时目录下载 Node、`npm ci`、`local + dryRun=true` 跑 30s / 6 个巡检周期；8 张 GPU、磁盘、进程、OOM 正常；journal/files 日志源单独验证。另在 `.sentry-soak-*` 以同一模式持续 40+ 小时（跨多次进程重启，巡检/诊断/飞书链路），目录保留供观察 | 直接部署时 `metrics.source=local`，无需 sshd |
 | **systemd failed 真机验证** | 已完成：`cv2026-data-quota.service` 真实 failed，连续 3 拍后开出 `inc-2`，模型诊断/report 正常 | `rules.watchUnits` + 长跑目录配置 |
 | 日志多源 P0+P1 已做、P2 未做 | `logs.sources`（files/journal）+ `list_logs`/`read_logs(source,lines,since,pid,pattern,priority)`；pid 用 `/proc/<pid>/fd` + `journalctl _PID`；grep -F 过滤 | P2：rotated `.gz`、跨源时间合并、结构化解析（JSON 日志/严重级提取） |
 | 审批通知只发一次 | 卡片有 memo 去重，丢失后需人查 `/pending` | 加"周期重发提醒"（如 10 分钟一次，最多 3 次） |

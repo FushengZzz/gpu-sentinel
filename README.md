@@ -302,7 +302,7 @@ eval/
 
 ## 局限（诚实清单）
 
-1. **SSH 源已在真实训练机验证，但不是长期生产运行**：完成真实指标/日志/pid/clean 规划与 30 分钟长跑；尚未做 24h/7d soak、网络故障注入与多机部署。
+1. **SSH / local 源已在真实训练机验证，但不是长期生产运行**：完成真实指标/日志/pid/clean 规划、30 分钟 SSH 压测，以及 local + dry-run 40+ 小时长跑（跨多次重启恢复）；尚未做 7d soak、网络故障注入与多机部署。
 2. **远端动作已做独立冒烟，但未跑巡检全链路**：2026-12-04 在 `cv2026` 上用独立脚本验证了远端 `kill_pid`、`clean_disk`（mv 到隔离区）、`restart_service`（`systemctl --user restart`）均能执行并清理；尚未在巡检/分诊/审批全链路中做真实动作回归。默认仍 `dryRun=true`；system scope 需 `services[].sudo` 和免密 sudo。远端永久 purge/保留期仍未实现。
 3. **混沌测试只覆盖进程被杀**，未覆盖机器断电（SQLite `synchronous=NORMAL` 可能丢最新一次提交，是已知权衡）。
 4. **审批通知是一次性的**：卡片有 memo 去重不会重发，需要人主动看 `/pending`（30 分钟后自动过期）。
